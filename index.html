@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Media T Level Providers</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html,body {height:100%; margin:0;}
+  body {font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;}
+  #map {position:absolute; inset:0 0 0 360px;}
+  #panel {
+    position:absolute; inset:0 auto 0 0; width:360px; background:#fff; border-right:1px solid #e5e7eb;
+    padding:12px 14px; box-sizing:border-box; overflow:auto;
+  }
+  h1 {font-size:18px; margin:0 0 8px 0;}
+  .row {margin:10px 0;}
+  .row label {display:block; font-size:14px; font-weight:600; margin-bottom:4px;}
+  textarea {width:100%; min-height:96px; padding:6px 8px; box-sizing:border-box; border-radius:6px; border:1px solid #d1d5db; font-family:inherit; font-size:14px;}
+  input[type="range"] {width:100%;}
+  .btn {padding:6px 10px; border-radius:6px; border:none; cursor:pointer; font-size:14px;}
+  .btn.primary {background:#111827; color:#fff;}
+  .btn.secondary {background:#fff; color:#111827; border:1px solid #d1d5db;}
+  .btn-row {display:flex; gap:8px; margin-top:4px; flex-wrap:wrap;}
+  .small {font-size:12px; color:#6b7280;}
+  #err {font-size:12px; color:#b91c1c;}
+  #count {font-size:13px; margin-top:4px;}
+  .stamp {
+    position:absolute; bottom:10px; right:10px; background:rgba(255,255,255,.92); padding:4px 8px;
+    border-radius:4px; font-size:11px; box-shadow:0 2px 6px rgba(0,0,0,.1);
+  }
+  #legend {bottom:34px;}
+  @media (max-width: 800px) {
+    #panel {position:relative; width:auto; height:auto; border-right:none; border-bottom:1px solid #e5e7eb;}
+    #map {position:relative; inset:auto; height:60vh;}
+  }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Media T Level Providers</h1>
+  <div class="row">
+    <label for="pcodes">Postcodes (one per line or comma-separated)</label>
+    <textarea id="pcodes" placeholder="E.g.
+SW1A 1AA
+M1 1AE"></textarea>
+    <div class="small">You can paste multiple postcodes. Radius applies to all of them.</div>
+  </div>
+  <div class="row">
+    <label for="radius">Radius: <span id="radiusVal">25</span> miles</label>
+    <input id="radius" type="range" min="1" max="100" value="25" step="1">
+  </div>
+  <div class="row btn-row">
+    <button id="searchBtn" class="btn primary" type="button">Search</button>
+    <button id="resetBtn" class="btn secondary" type="button">Reset</button>
+  </div>
+  <div class="row">
+    <div id="count">Showing <span id="countNum">0</span> providers</div>
+    <div id="err" style="display:none;"></div>
+  </div>
+  <div class="row small">
+    When no postcode is entered, all providers are shown. Searching will filter to providers within the chosen radius of any postcode entered.
+  </div>
+</div>
+<div id="map"></div>
+<div id="legend" class="stamp">
+  <b>Legend</b><br>
+  🔵 Provider<br>
+  🔴 Search postcode
+</div>
+<div id="stamp" class="stamp">Last updated: </div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const PROVIDERS = [{"name": "ABINGDON AND WITNEY COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "OX14 1GG", "email": "enquiries@abingdon-witney.ac.uk", "tel": "01235 555585", "website": "https://www.abingdon-witney.ac.uk/", "lat": 51.681819, "lon": -1.286187}, {"name": "ABINGDON AND WITNEY COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "OX28 6NE", "email": "enquiries@abingdon-witney.ac.uk", "tel": "01235 555585", "website": "https://www.abingdon-witney.ac.uk/", "lat": 51.785444, "lon": -1.487934}, {"name": "ACLAND BURGHLEY SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "NW5 1UJ", "email": "", "tel": "020 7485 8515", "website": "http://www.aclandburghley.camden.sch.uk", "lat": 51.557418, "lon": -0.139624}, {"name": "ACTIVATE LEARNING", "qual": "Media, Broadcast and Production", "postcode": "RG12 1DJ", "email": "enquiries@activatelearning.ac.uk", "tel": "0800 6126008", "website": "https://bracknell.activatelearning.ac.uk", "lat": 51.416324, "lon": -0.744655}, {"name": "ACTIVATE LEARNING", "qual": "Media, Broadcast and Production", "postcode": "GU9 8LU", "email": "enquiries@activatelearning.ac.uk", "tel": "0800 6126008", "website": "https://farnham.activatelearning.ac.uk", "lat": 51.208088, "lon": -0.793071}, {"name": "ACTIVATE LEARNING", "qual": "Media, Broadcast and Production", "postcode": "OX1 1SA", "email": "enquiries@activatelearning.ac.uk", "tel": "01865 550550", "website": "http://oxford.activatelearning.ac.uk/", "lat": 51.749548, "lon": -1.264524}, {"name": "ACTIVATE LEARNING", "qual": "Media, Broadcast and Production", "postcode": "RG1 4HJ", "email": "enquiries@activatelearning.ac.uk", "tel": "0800 371434", "website": "https://reading.activatelearning.ac.uk", "lat": 51.454143, "lon": -0.955431}, {"name": "BARNET & SOUTHGATE COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "EN5 4AZ", "email": "neil.coker@barnetsouthgate.ac.uk", "tel": "020 8200 8300", "website": "http://www.barnetsouthgate.ac.uk", "lat": 51.652379, "lon": -0.2003}, {"name": "BARNET & SOUTHGATE COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "NW9 4BR", "email": "info@barnetsouthgate.ac.uk", "tel": "020 8266 4000", "website": "https://www.barnetsouthgate.ac.uk/", "lat": 51.597574, "lon": -0.245639}, {"name": "BARNET & SOUTHGATE COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "N14 6BS", "email": "info@barnetsouthgate.ac.uk", "tel": "020 8266 4000", "website": "https://www.barnetsouthgate.ac.uk/", "lat": 51.630407, "lon": -0.129527}, {"name": "BATH COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "BA1 1UP", "email": "apprenticeships@bathcollege.ac.uk", "tel": "01225 312191", "website": "https://www.bathcollege.ac.uk", "lat": 51.379717, "lon": -2.362652}, {"name": "BIG CREATIVE ACADEMY", "qual": "Media, Broadcast and Production", "postcode": "E17 5QJ", "email": "bctstudentservices@bigcreative.education", "tel": "020 8498 3300", "website": "https://bigcreative.education/", "lat": 51.592789, "lon": -0.042085}, {"name": "BISHOP AUCKLAND COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "DL14 6JZ", "email": "enquiries@bacoll.ac.uk", "tel": "01388 443000", "website": "http://www.bacoll.ac.uk", "lat": 54.65052, "lon": -1.69652}, {"name": "BLACKPOOL AND THE FYLDE COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "FY1 4ES", "email": "visitors@blackpool.ac.uk", "tel": "01253 352352", "website": "http://www.blackpool.ac.uk", "lat": 53.812937, "lon": -3.042778}, {"name": "BOLTON COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "BL3 5BG", "email": "business@boltoncc.ac.uk", "tel": "01204 482036", "website": "http://www.boltoncollege.ac.uk", "lat": 53.574721, "lon": -2.437096}, {"name": "BRADFORD COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "BD7 1AY", "email": "hello@bradfordcollege.ac.uk", "tel": "01274 088 088", "website": "https://www.bradfordcollege.ac.uk/", "lat": 53.791677, "lon": -1.768111}, {"name": "BRIDGWATER AND TAUNTON COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "TA6 4PZ", "email": "info@btc.ac.uk", "tel": "01278 455464", "website": "http://www.btc.ac.uk", "lat": 51.13112, "lon": -2.987131}, {"name": "BRIDGWATER AND TAUNTON COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "TA1 5AX", "email": "info@btc.ac.uk", "tel": "01823 366 366", "website": "http://www.btc.ac.uk", "lat": 51.016061, "lon": -3.118879}, {"name": "Buckinghamshire College Group", "qual": "Media, Broadcast and Production", "postcode": "HP21 8PD", "email": "apprenticeships@buckscollegegroup.ac.uk", "tel": "1296588588", "website": "http://www.buckscollegegroup.ac.uk", "lat": 51.813857, "lon": -0.822655}, {"name": "CALDERDALE COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "HX1 3UZ", "email": "apprenticeships@calderdale.ac.uk", "tel": "01422 418430", "website": "http://www.calderdale.ac.uk", "lat": 53.719527, "lon": -1.874416}, {"name": "CALDERSTONES SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "L18 3HS", "email": "", "tel": "0151 724 2087", "website": "", "lat": 53.38391, "lon": -2.900843}, {"name": "Capital City College", "qual": "Media, Broadcast and Production", "postcode": "EN3 5HA", "email": "courseinfo@capitalccg.ac.uk", "tel": "020 7700 9333", "website": "http://www.capitalccg.ac.uk", "lat": 51.652719, "lon": -0.045716}, {"name": "Capital City College", "qual": "Media, Broadcast and Production", "postcode": "W1F 0HS", "email": "courseinfo@capitalccg.ac.uk", "tel": "020 7700 9333", "website": "http://www.capitalccg.ac.uk", "lat": 51.512666, "lon": -0.134974}, {"name": "CHELMSFORD COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "CM2 0JQ", "email": "", "tel": "01245 265611", "website": "http://chelmsford.ac.uk", "lat": 51.724995, "lon": 0.466732}, {"name": "CHICHESTER COLLEGE GROUP", "qual": "Media, Broadcast and Production", "postcode": "RH10 1NR", "email": "info@crawley.ac.uk", "tel": "01293 442200", "website": "https://www.crawley.ac.uk/", "lat": 51.116206, "lon": -0.181516}, {"name": "CIRENCESTER COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "GL7 1XA", "email": "student.journeyteam@cirencester.ac.uk", "tel": "01285 640994", "website": "https://www.cirencester.ac.uk/", "lat": 51.71269, "lon": -1.986058}, {"name": "CITY COLLEGE PLYMOUTH", "qual": "Media, Broadcast and Production", "postcode": "PL1 5QG", "email": "info@cityplym.ac.uk", "tel": "01752 305300", "website": "http://www.cityplym.ac.uk", "lat": 50.373877, "lon": -4.167558}, {"name": "CITY OF STOKE-ON-TRENT SIXTH FORM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "ST4 2RU", "email": "", "tel": "", "website": "", "lat": 53.006787, "lon": -2.177957}, {"name": "CITY OF SUNDERLAND COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "TS25 5PF", "email": "info@hartlepoolsixth.ac.uk", "tel": "0300 770 3000", "website": "http://www.hartlepoolsixth.ac.uk", "lat": 54.676459, "lon": -1.230283}, {"name": "CITY OF SUNDERLAND COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "SR3 4AH", "email": "info@sunderlandcollege.ac.uk", "tel": "0300 770 8000", "website": "http://www.sunderlandcollege.ac.uk", "lat": 54.892128, "lon": -1.409322}, {"name": "CORNWALL COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "TR15 3RD", "email": "ccho@cornwall.ac.uk", "tel": "03301 232523", "website": "http://www.cornwall.ac.uk", "lat": 50.226842, "lon": -5.27584}, {"name": "CRAVEN COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "BD23 1US", "email": "enquiries@craven-college.ac.uk", "tel": "01756 791411", "website": "http://www.craven-college.ac.uk/", "lat": 53.963392, "lon": -2.036742}, {"name": "DUDLEY COLLEGE OF TECHNOLOGY", "qual": "Media, Broadcast and Production", "postcode": "DY1 1AF", "email": "marketing@dudleycol.ac.uk", "tel": "01384 363000", "website": "http://www.dudleycol.ac.uk", "lat": 52.512402, "lon": -2.082717}, {"name": "EAST DURHAM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "SR8 2RN", "email": "enquiries@eastdurham.ac.uk", "tel": "01915 182000", "website": "http://www.eastdurham.ac.uk", "lat": 54.764091, "lon": -1.348711}, {"name": "EAST LANCASHIRE LEARNING GROUP", "qual": "Media, Broadcast and Production", "postcode": "BB5 2AW", "email": "apprenticeships@nelson.ac.uk", "tel": "01282 440319", "website": "http://www.nelson.ac.uk", "lat": 53.748697, "lon": -2.35286}, {"name": "EAST LANCASHIRE LEARNING GROUP", "qual": "Media, Broadcast and Production", "postcode": "BB9 7YT", "email": "apprenticeships@nelson.ac.uk", "tel": "01282 440319", "website": "http://www.nelson.ac.uk", "lat": 53.84442, "lon": -2.221148}, {"name": "EAST LONDON ARTS & MUSIC", "qual": "Media, Broadcast and Production", "postcode": "E3 3TA", "email": "", "tel": "020 3117 2313", "website": "", "lat": 51.524589, "lon": -0.00946}, {"name": "ELSTREE SCREEN ARTS ACADEMY", "qual": "Media, Broadcast and Production", "postcode": "WD6 5NN", "email": "admin@esa.ac", "tel": "020 8386 6220", "website": "https://esaacademy.org/", "lat": 51.663878, "lon": -0.257972}, {"name": "EXETER COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "EX4 3SR", "email": "apprentices@exe-coll.ac.uk", "tel": "01392 400800", "website": "http://www.exe-coll.ac.uk", "lat": 50.726737, "lon": -3.535014}, {"name": "GATESHEAD COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "NE8 3BE", "email": "", "tel": "0191 4900300", "website": "http://www.gateshead.ac.uk", "lat": 54.96561, "lon": -1.597171}, {"name": "GATEWAY SIXTH FORM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "LE5 1GA", "email": "studentservices@gateway.ac.uk", "tel": "0116 274 4500", "website": "http://www.gateway.ac.uk", "lat": 52.651669, "lon": -1.073155}, {"name": "GLOBAL ACADEMY", "qual": "Media, Broadcast and Production", "postcode": "UB3 1DH", "email": "info@globalacademy.com", "tel": "2030199000", "website": "http://globalacademy.com", "lat": 51.504764, "lon": -0.427104}, {"name": "GRANTHAM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "NG31 9AP", "email": "enquiry@grantham.ac.uk", "tel": "0800 052 1577", "website": "http://www.grantham.ac.uk", "lat": 52.912718, "lon": -0.63534}, {"name": "HOPWOOD HALL COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "OL12 6RY", "email": "enquiries@hopwood.ac.uk", "tel": "01616 437560", "website": "http://www.hopwood.ac.uk", "lat": 53.616729, "lon": -2.162633}, {"name": "ISLE OF WIGHT COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "PO30 5TA", "email": "info@iwcollege.ac.uk", "tel": "01983 526631", "website": "http://www.iwcollege.ac.uk", "lat": 50.706435, "lon": -1.296665}, {"name": "ITCHEN COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "SO19 7TB", "email": "info@itchen.ac.uk", "tel": "2830435636", "website": "http://www.itchen.ac.uk", "lat": 50.908661, "lon": -1.357172}, {"name": "KENDAL COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "LA9 6EL", "email": "hello@kendal.ac.uk", "tel": "01539 814700", "website": "http://www.kendal.ac.uk", "lat": 54.33122, "lon": -2.741617}, {"name": "KENNET SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "RG19 4LL", "email": "office@kennetschool.co.uk", "tel": "01635 862121", "website": "http://Kennetschool.co.uk", "lat": 51.401737, "lon": -1.248681}, {"name": "KINGSDALE FOUNDATION SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "SE21 8SQ", "email": "sixthformoffice@kingsdale.southwark.sch.uk", "tel": "2086707575", "website": "https://www.kingsdalefoundationschool.org.uk/", "lat": 51.432231, "lon": -0.084978}, {"name": "LA RETRAITE ROMAN CATHOLIC GIRLS' SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "SW12 0AB", "email": "", "tel": "020 8673 5644", "website": "https://sixthform.laretraite.co.uk/", "lat": 51.447913, "lon": -0.14478}, {"name": "LA SAINTE UNION CATHOLIC SECONDARY SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "NW5 1UJ", "email": "info@aclandburghley.camden.sch.uk", "tel": "020 7485 8515", "website": "https://www.aclandburghley.camden.sch.uk/", "lat": 51.557418, "lon": -0.139624}, {"name": "LEIGH STATIONERS' ACADEMY", "qual": "Media, Broadcast and Production", "postcode": "SE9 2PT", "email": "info@crownwoods.org.uk", "tel": "2088507678", "website": "http://www.scwa.org.uk", "lat": 51.453397, "lon": 0.075776}, {"name": "LOUGHBOROUGH COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "LE11 3BT", "email": "Admissions@loucoll.ac.uk", "tel": "01509 618375", "website": "https://www.loucoll.ac.uk/", "lat": 52.767512, "lon": -1.220321}, {"name": "LUMINATE EDUCATION GROUP", "qual": "Media, Broadcast and Production", "postcode": "LS2 7UP", "email": "courses@leedscitycollege.ac.uk", "tel": "1133861997", "website": "http://www.leedscitycollege.ac.uk", "lat": 53.79809, "lon": -1.534411}, {"name": "MIDDLESBROUGH COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "TS2 1AD", "email": "courseinfo@mbro.ac.uk", "tel": "01642 333333", "website": "http://www.mbro.ac.uk", "lat": 54.579944, "lon": -1.226811}, {"name": "Morley College", "qual": "Media, Broadcast and Production", "postcode": "SW10 0QS", "email": "enquiries@morleycollege.ac.uk", "tel": "020 7450 1889", "website": "https://www.morleycollege.ac.uk/chelsea-centre", "lat": 51.482012, "lon": -0.185989}, {"name": "MULBERRY UTC", "qual": "Media, Broadcast and Production", "postcode": "E3 2RU", "email": "info@mulberryutc.org", "tel": "020 3137 7024", "website": "https://www.mulberryutc.org/", "lat": 51.533947, "lon": -0.026425}, {"name": "NEW COLLEGE DURHAM", "qual": "Media, Broadcast and Production", "postcode": "DH1 5ES", "email": "", "tel": "0191 375 4000", "website": "http://www.newcollegedurham.ac.uk", "lat": 54.795913, "lon": -1.594398}, {"name": "NEWBURY COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "RG14 7TD", "email": "info@newbury-college.ac.uk", "tel": "01635 845000", "website": "http://www.newbury-college.ac.uk", "lat": 51.382452, "lon": -1.322942}, {"name": "NORTH WARWICKSHIRE AND SOUTH LEICESTERSHIRE COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "LE10 1QU", "email": "enquiries@nwslc.ac.uk", "tel": "0330 058 3000", "website": "http://www.nwslc.ac.uk", "lat": 52.543314, "lon": -1.373854}, {"name": "NOTRE DAME CATHOLIC SIXTH FORM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "LS2 9BL", "email": "", "tel": "0113 294 6644", "website": "http://www.notredamecoll.ac.uk", "lat": 53.81076, "lon": -1.552662}, {"name": "NOTTINGHAM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "NG1 7HB", "email": "enquiries@nottinghamcollege.ac.uk", "tel": "0115 9100 100", "website": "http://www.nottinghamcollege.ac.uk/", "lat": 52.949485, "lon": -1.144025}, {"name": "PARLIAMENT HILL SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "NW5 1UJ", "email": "info@aclandburghley.camden.sch.uk", "tel": "020 7485 8515", "website": "https://www.aclandburghley.camden.sch.uk/", "lat": 51.557418, "lon": -0.139624}, {"name": "RICHARD TAUNTON SIXTH FORM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "SO15 5RL", "email": "studentservices@richardtaunton.ac.uk", "tel": "023 80 511811", "website": "http://www.richardtaunton.ac.uk", "lat": 50.926583, "lon": -1.417311}, {"name": "ROOKS HEATH SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "HA2 9AH", "email": "contactus@rooksheath.harrow.sch.uk", "tel": "0208 4224675", "website": "https://www.rooksheath.harrow.sch.uk/", "lat": 51.562253, "lon": -0.37187}, {"name": "SAINT JOHN BOSCO COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "SW11 3DQ", "email": "info@sjbc.wandsworth.sch.uk", "tel": "0208 924 8310", "website": "http://www.sjbc.wandsworth.sch.uk", "lat": 51.474734, "lon": -0.171959}, {"name": "SANDWELL COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "B70 6AW", "email": "enquiries@sandwell.ac.uk", "tel": "0121 667 5018", "website": "http://www.sandwell.ac.uk/", "lat": 52.515086, "lon": -1.992087}, {"name": "SHIPLEY COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "BD18 3LQ", "email": "enquiries@shipley.ac.uk", "tel": "01274 327241", "website": "http://www.shipley.ac.uk/", "lat": 53.836819, "lon": -1.790215}, {"name": "SHOOTERS HILL SIXTH FORM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "SE18 4LD", "email": "", "tel": "020 8319 9700", "website": "https://www.shc.ac.uk/", "lat": 51.473101, "lon": 0.061435}, {"name": "SOUTH & CITY COLLEGE BIRMINGHAM", "qual": "Media, Broadcast and Production", "postcode": "B5 5SU", "email": "hello@sccb.ac.uk", "tel": "0121 694 5000", "website": "https://www.sccb.ac.uk/about-the-college/campuses-facilities/digbeth-campus", "lat": 52.475457, "lon": -1.885753}, {"name": "LONDON SOUTH BANK TECHNICAL COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "SW8 2JY", "email": "info@southbankcolleges.ac.uk", "tel": "020 7501 5000", "website": "http://www.southbankcolleges.ac.uk", "lat": 51.475874, "lon": -0.132979}, {"name": "SOUTH DEVON COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "TQ4 7EJ", "email": "enquiries@southdevon.ac.uk", "tel": "01803 540540", "website": "http://www.southdevon.ac.uk", "lat": 50.414646, "lon": -3.587847}, {"name": "SOUTH ESSEX COLLEGE OF FURTHER AND HIGHER EDUCATION", "qual": "Media, Broadcast and Production", "postcode": "SS1 1ND", "email": "marketing@southend.ac.uk", "tel": "0345 521 2345", "website": "http://www.southessex.ac.uk/", "lat": 51.537958, "lon": 0.71191}, {"name": "SOUTH HAMPSHIRE COLLEGE GROUP", "qual": "Media, Broadcast and Production", "postcode": "PO14 1NH", "email": "info@shcg.ac.uk", "tel": "01329 815200", "website": "https://shcg.ac.uk/", "lat": 50.851085, "lon": -1.199216}, {"name": "SOUTH STAFFORDSHIRE COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "WS13 6QG", "email": "enquiries@southstaffs.ac.uk", "tel": "0300 456 2424", "website": "http://www.southstaffs.ac.uk", "lat": 52.679684, "lon": -1.829977}, {"name": "SOUTHPORT EDUCATION GROUP", "qual": "Media, Broadcast and Production", "postcode": "PR8 6LR", "email": "guidance@southport-college.ac.uk", "tel": "01704 530601", "website": "https://www.kgv.ac.uk", "lat": 53.635998, "lon": -2.980828}, {"name": "SPARSHOLT COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "SP10 1EJ", "email": "info@andover.ac.uk", "tel": "01264 360000", "website": "http://www.andover.ac.uk/", "lat": 51.210771, "lon": -1.482723}, {"name": "ST FRANCIS XAVIER SIXTH FORM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "SW12 8EN", "email": "enquiries@sfx.ac.uk", "tel": "2087726072", "website": "https://www.sfx.ac.uk/", "lat": 51.45115, "lon": -0.149284}, {"name": "ST VINCENT COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "PO12 4QA", "email": "info@stvincent.ac.uk", "tel": "023 9258 8311", "website": "http://www.stvincent.ac.uk", "lat": 50.800295, "lon": -1.136242}, {"name": "STANMORE COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "HA7 4BQ", "email": "enquiry@stanmore.ac.uk", "tel": "2084207700", "website": "http://www.stanmore.ac.uk", "lat": 51.61362, "lon": -0.310489}, {"name": "STOKE ON TRENT COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "ST4 2DG", "email": "info@stokecoll.ac.uk", "tel": "01782 208208", "website": "https://www.stokecoll.ac.uk", "lat": 53.014744, "lon": -2.182475}, {"name": "TELFORD COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "TF1 2NP", "email": "info@telfordcollege.ac.uk", "tel": "01952 642200", "website": "https://www.telfordcollege.ac.uk/", "lat": 52.697329, "lon": -2.498607}, {"name": "The Bournemouth and Poole College", "qual": "Media, Broadcast and Production", "postcode": "BH14 0LS", "email": "enquiries@thecollege.co.uk", "tel": "01202 205205", "website": "http://www.thecollege.co.uk", "lat": 50.724709, "lon": -1.961881}, {"name": "THE CITY OF LIVERPOOL COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "L7 7JA", "email": "enquiries@liv-coll.ac.uk", "tel": "1512523359", "website": "https://www.liv-coll.ac.uk/campuses/the-arts-centre/", "lat": 53.401231, "lon": -2.96763}, {"name": "THE JOHN WALLIS CHURCH OF ENGLAND ACADEMY", "qual": "Media, Broadcast and Production", "postcode": "TN23 3HG", "email": "office@thejohnwallisacademy.org", "tel": "01233 623465", "website": "http://www.thejohnwallisacademy.org/tjwa_new/", "lat": 51.127513, "lon": 0.855708}, {"name": "The Manchester College", "qual": "Media, Broadcast and Production", "postcode": "M3 1PT", "email": "enquiries@tmc.ac.uk", "tel": "03333 222 444", "website": "https://www.tmc.ac.uk/locations/city-campus-manchester/", "lat": 53.489149, "lon": -2.245198}, {"name": "THE NORTHERN SCHOOL OF ART", "qual": "Media, Broadcast and Production", "postcode": "TS1 1LA", "email": "studentrecruitment@northernart.ac.uk", "tel": "01642 288888", "website": "http://www.northernart.ac.uk", "lat": 54.576676, "lon": -1.240904}, {"name": "THE OLDHAM COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "OL9 6AA", "email": "info@oldham.ac.uk", "tel": "0161 785 4000", "website": "http://www.oldham.ac.uk", "lat": 53.542626, "lon": -2.119959}, {"name": "THE RAVENSBOURNE SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "BR2 9EH", "email": "office@ravensbourne.info", "tel": "020 8460 0083", "website": "http://www.ravensbourne.info/", "lat": 51.394017, "lon": 0.020704}, {"name": "THE SMB GROUP", "qual": "Media, Broadcast and Production", "postcode": "LE14 2LJ", "email": "apprenticeships@brooksbymelton.ac.uk", "tel": "01664 855 255", "website": "http://www.brooksbymelton.ac.uk", "lat": 52.738154, "lon": -1.007591}, {"name": "UTC SHEFFIELD CITY CENTRE", "qual": "Media, Broadcast and Production", "postcode": "S1 4QF", "email": "admin@utcsheffield.org.uk", "tel": "0114 260 3970", "website": "http://www.utcsheffield.org.uk", "lat": 53.375135, "lon": -1.468207}, {"name": "WALSALL COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "WS2 8ES", "email": "", "tel": "01922 657000", "website": "https://www.walsallcollege.ac.uk/", "lat": 52.589449, "lon": -1.982554}, {"name": "WALTHAM FOREST COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "E17 4JB", "email": "myfuture@waltham.ac.uk", "tel": "020 8501 8000", "website": "http://www.waltham.ac.uk", "lat": 51.591435, "lon": -0.010378}, {"name": "WARRINGTON & VALE ROYAL COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "WA2 8QA", "email": "learner.services@wvr.ac.uk", "tel": "01925 494494", "website": "http://www.wvr.ac.uk", "lat": 53.407537, "lon": -2.59283}, {"name": "WEYMOUTH COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "DT4 7LQ", "email": "igs@weymouth.ac.uk", "tel": "01305 761100", "website": "http://www.weymouth.ac.uk", "lat": 50.622896, "lon": -2.451425}, {"name": "WILLIAM ELLIS SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "NW5 1UJ", "email": "", "tel": "020 7267 9346", "website": "http://www.williamellis.camden.sch.uk", "lat": 51.557418, "lon": -0.139624}, {"name": "WILMINGTON ACADEMY", "qual": "Media, Broadcast and Production", "postcode": "DA2 7DR", "email": "post16@wilmingtonacademy.org.uk", "tel": "01322 272111", "website": "https://wilmingtonacademy.org.uk/welcome-to-post-16/", "lat": 51.428589, "lon": 0.192141}, {"name": "WINSTANLEY COLLEGE", "qual": "Media, Broadcast and Production", "postcode": "WN5 7XF", "email": "louise.tipping@winstanley.ac.uk", "tel": "01695 633244", "website": "http://www.winstanley.ac.uk", "lat": 53.524095, "lon": -2.701554}, {"name": "WRITHLINGTON SCHOOL", "qual": "Media, Broadcast and Production", "postcode": "BA3 3NQ", "email": "sixthformadmin@msnsixth.com", "tel": "01761 402280", "website": "https://www.msnsixth.com/writhlington-site", "lat": 51.287681, "lon": -2.431703}, {"name": "Norwich City College of Further and Higher Education", "qual": "Media, Broadcast and Production", "postcode": "NR2 2LJ", "email": "", "tel": "", "website": "", "lat": 52.618144, "lon": 1.286325}, {"name": "Preston College", "qual": "Media, Broadcast and Production", "postcode": "PR2 8UR", "email": "studentservices@preston.ac.uk.", "tel": "01772 22 50 00", "website": "Preston College", "lat": 53.784255, "lon": -2.699784}, {"name": "St John Bosco Arts College", "qual": "Media, Broadcast and Production", "postcode": "L11 9DQ", "email": "", "tel": "", "website": "", "lat": 53.450868, "lon": -2.91021}];
+
+const map = L.map('map').setView([54.5, -3], 6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18,
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+const providerLayer = L.layerGroup().addTo(map);
+const searchLayer = L.layerGroup().addTo(map);
+
+const pcodesInput = document.getElementById('pcodes');
+const radiusSlider = document.getElementById('radius');
+const radiusVal = document.getElementById('radiusVal');
+const countNum = document.getElementById('countNum');
+const errBox = document.getElementById('err');
+const stamp = document.getElementById('stamp');
+
+let lastCentres = [];
+
+radiusSlider.addEventListener('input', () => {
+  radiusVal.textContent = radiusSlider.value;
+});
+
+function showError(msg) {
+  errBox.style.display = 'block';
+  errBox.textContent = msg;
+}
+function clearError() {
+  errBox.style.display = 'none';
+  errBox.textContent = '';
+}
+
+function toRad(d) { return d * Math.PI / 180; }
+
+function distanceMiles(lat1, lon1, lat2, lon2) {
+  const R = 3958.7613; // miles
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
+function normalisePostcodesInput(raw) {
+  return raw.split(/[\n,;]+/).map(x => x.trim()).filter(x => x.length > 0);
+}
+
+async function geocodeMany(postcodes) {
+  const url = 'https://api.postcodes.io/postcodes';
+  const body = JSON.stringify({ postcodes });
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body
+  });
+  if (!res.ok) throw new Error('Postcode lookup failed');
+  const js = await res.json();
+  if (!js || js.status !== 200) throw new Error('Postcode lookup error');
+  const centres = [];
+  const errors = [];
+  for (const item of js.result) {
+    if (item && item.result) {
+      centres.push({
+        pc: item.query,
+        lat: item.result.latitude,
+        lon: item.result.longitude
+      });
+    } else if (item && item.error) {
+      errors.push(item.query);
+    }
+  }
+  return { centres, errors };
+}
+
+function render(centres, radiusMiles) {
+  providerLayer.clearLayers();
+  searchLayer.clearLayers();
+
+  let rows = PROVIDERS;
+  if (centres.length > 0) {
+    rows = PROVIDERS.filter(r => {
+      return centres.some(c => distanceMiles(c.lat, c.lon, r.lat, r.lon) <= radiusMiles);
+    });
+  }
+
+  let bounds = null;
+
+  rows.forEach(r => {
+    const popupParts = [];
+    if (r.name) popupParts.push('<b>' + r.name + '</b>');
+    if (r.qual) popupParts.push('<div>' + r.qual + '</div>');
+    popupParts.push('<div>');
+    if (r.postcode) popupParts.push('Postcode: ' + r.postcode + '<br>');
+    if (r.email) popupParts.push('Email: <a href="mailto:'+r.email+'">'+r.email+'</a><br>');
+    if (r.tel) popupParts.push('Tel: ' + r.tel + '<br>');
+    if (r.website) popupParts.push('<a href="'+r.website+'" target="_blank" rel="noopener">Website</a>');
+    popupParts.push('</div>');
+    const popupHtml = popupParts.join('');
+
+    const marker = L.circleMarker([r.lat, r.lon], {
+      radius: 6,
+      color: '#1d4ed8',
+      weight: 2,
+      fillColor: '#3b82f6',
+      fillOpacity: 0.9
+    }).bindPopup(popupHtml);
+    marker.addTo(providerLayer);
+    if (!bounds) bounds = L.latLngBounds([[r.lat, r.lon], [r.lat, r.lon]]);
+    else bounds.extend([r.lat, r.lon]);
+  });
+
+  centres.forEach(c => {
+    const marker = L.circleMarker([c.lat, c.lon], {
+      radius: 7,
+      color: '#b91c1c',
+      weight: 2,
+      fillColor: '#ef4444',
+      fillOpacity: 0.9
+    }).bindPopup('<b>'+c.pc+'</b><br>(' + c.lat.toFixed(4) + ', ' + c.lon.toFixed(4) + ')');
+    marker.addTo(searchLayer);
+
+    const circle = L.circle([c.lat, c.lon], {
+      radius: radiusMiles * 1609.344,
+      color: '#b91c1c',
+      weight: 1,
+      fill: false
+    }).addTo(searchLayer);
+
+    if (!bounds) bounds = L.latLngBounds([[c.lat, c.lon], [c.lat, c.lon]]);
+    else bounds.extend([c.lat, c.lon]);
+  });
+
+  if (bounds) {
+    map.fitBounds(bounds.pad(0.2));
+  }
+
+  countNum.textContent = String(rows.length);
+  const now = new Date();
+  stamp.textContent = 'Last updated: ' + now.toLocaleString();
+}
+
+async function runSearch() {
+  clearError();
+  try {
+    const raw = pcodesInput.value || '';
+    const pcs = normalisePostcodesInput(raw);
+    const radiusMiles = Number(radiusSlider.value || 25);
+    if (!pcs.length) {
+      lastCentres = [];
+      render([], radiusMiles);
+      return;
+    }
+    const { centres, errors } = await geocodeMany(pcs);
+    if (!centres.length) {
+      throw new Error('No valid postcodes found');
+    }
+    if (errors.length) {
+      showError('Not found: ' + errors.join(', '));
+    }
+    lastCentres = centres;
+    render(centres, radiusMiles);
+  } catch (e) {
+    console.error(e);
+    showError(e.message || String(e));
+  }
+}
+
+document.getElementById('searchBtn').addEventListener('click', runSearch);
+document.getElementById('resetBtn').addEventListener('click', () => {
+  pcodesInput.value = '';
+  lastCentres = [];
+  clearError();
+  render([], Number(radiusSlider.value || 25));
+});
+
+radiusSlider.addEventListener('change', () => {
+  const radiusMiles = Number(radiusSlider.value || 25);
+  if (!lastCentres || !lastCentres.length) {
+    render([], radiusMiles);
+  } else {
+    render(lastCentres, radiusMiles);
+  }
+});
+
+render([], Number(radiusSlider.value || 25)); // initial load: all providers
+</script>
+</body>
+</html>
